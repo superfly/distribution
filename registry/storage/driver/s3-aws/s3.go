@@ -104,6 +104,7 @@ type DriverParameters struct {
 	KeyID                       string
 	Secure                      bool
 	SkipVerify                  bool
+	DisableKeepAlives           bool
 	V4Auth                      bool
 	ChunkSize                   int
 	MultipartCopyChunkSize      int64
@@ -244,6 +245,11 @@ func FromParameters(ctx context.Context, parameters map[string]any) (*Driver, er
 		return nil, err
 	}
 
+	disableKeepAlivesBool, err := getParameterAsBool(parameters, "disablekeepalives", false)
+	if err != nil {
+		return nil, err
+	}
+
 	v4Bool, err := getParameterAsBool(parameters, "v4auth", true)
 	if err != nil {
 		return nil, err
@@ -354,6 +360,7 @@ func FromParameters(ctx context.Context, parameters map[string]any) (*Driver, er
 		KeyID:                       fmt.Sprint(keyID),
 		Secure:                      secureBool,
 		SkipVerify:                  skipVerifyBool,
+		DisableKeepAlives:           disableKeepAlivesBool,
 		V4Auth:                      v4Bool,
 		ChunkSize:                   chunkSize,
 		MultipartCopyChunkSize:      multipartCopyChunkSize,
@@ -496,11 +503,24 @@ func New(ctx context.Context, params DriverParameters) (*Driver, error) {
 		awsConfig.UseFIPSEndpoint = endpoints.FIPSEndpointStateEnabled
 	}
 
+	httpTransportModified := false
+	httpTransport := http.DefaultTransport.(*http.Transport).Clone()
+
 	if params.SkipVerify {
-		httpTransport := http.DefaultTransport.(*http.Transport).Clone()
 		httpTransport.TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+		httpTransportModified = true
+	}
+
+	if params.DisableKeepAlives {
+		httpTransport.DisableKeepAlives = true
+		httpTransportModified = true
+	}
+
+	var httpRoundTripper http.RoundTripper = httpTransport
+
+	if httpTransportModified {
 		awsConfig.WithHTTPClient(&http.Client{
-			Transport: httpTransport,
+			Transport: httpRoundTripper,
 		})
 	}
 
