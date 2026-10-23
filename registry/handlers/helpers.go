@@ -13,6 +13,12 @@ import (
 	"github.com/distribution/distribution/v3/registry/api/errcode"
 )
 
+// errClientDisconnected is returned by copyFullPayload when the client
+// disconnects before sending the full payload. The response status has
+// already been set to 499, so callers must not record an error for it, or
+// the 499 gets overwritten when the error is served.
+var errClientDisconnected = errors.New("client disconnected")
+
 const (
 	allowGet        = http.MethodGet
 	allowGetHead    = http.MethodGet + ", " + http.MethodHead
@@ -64,7 +70,7 @@ func copyFullPayload(ctx context.Context, responseWriter http.ResponseWriter, r 
 				"copied":        copied,
 				"contentLength": r.ContentLength,
 			}, "error", "copied", "contentLength").Error("client disconnected during " + action)
-			return errors.New("client disconnected")
+			return errClientDisconnected
 		default:
 		}
 	}
